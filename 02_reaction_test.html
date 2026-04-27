@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚡ 反应力测试</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700;900&display=swap');
+  body {
+    font-family: 'Noto Sans SC', sans-serif;
+    height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    transition: background 0.3s;
+    overflow: hidden; cursor: pointer; user-select: none;
+  }
+  /* 状态背景 */
+  body.state-wait { background: linear-gradient(135deg, #0f0c29, #302b63, #24243e); }
+  body.state-red { background: linear-gradient(135deg, #cb2d3e, #ef473a); }
+  body.state-green { background: linear-gradient(135deg, #11998e, #38ef7d); }
+  body.state-early { background: linear-gradient(135deg, #f7971e, #ffd200); }
+  body.state-result { background: linear-gradient(135deg, #0f0c29, #302b63, #24243e); }
+
+  .card {
+    background: rgba(255,255,255,0.1); backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 24px; padding: 50px 60px; text-align: center;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    max-width: 600px; width: 90%;
+  }
+  .title { font-size: 42px; font-weight: 900; color: #fff; margin-bottom: 16px; text-shadow: 0 2px 10px rgba(0,0,0,0.3); }
+  .subtitle { font-size: 22px; color: rgba(255,255,255,0.85); margin-bottom: 30px; }
+  .time-display { font-size: 96px; font-weight: 900; color: #fff; margin: 20px 0; text-shadow: 0 0 30px rgba(255,255,255,0.3); }
+  .grade { font-size: 36px; font-weight: 700; margin: 10px 0 20px; }
+  .hint { font-size: 18px; color: rgba(255,255,255,0.6); margin-top: 20px; }
+  .btn {
+    display: inline-block; padding: 14px 48px; border-radius: 50px;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff; font-size: 20px; font-weight: 700; border: none; cursor: pointer;
+    box-shadow: 0 4px 15px rgba(102,126,234,0.4);
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(102,126,234,0.6); }
+  .btn:active { transform: translateY(0); }
+
+  /* 排行榜 */
+  .leaderboard {
+    margin-top: 30px; background: rgba(0,0,0,0.2); border-radius: 16px;
+    padding: 20px; text-align: left;
+  }
+  .lb-title { font-size: 20px; color: #ffd700; text-align: center; margin-bottom: 12px; }
+  .lb-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 16px; border-radius: 10px; margin: 4px 0;
+    color: #fff; font-size: 16px;
+  }
+  .lb-item:nth-child(2) { background: rgba(255,215,0,0.2); }
+  .lb-item:nth-child(3) { background: rgba(192,192,192,0.15); }
+  .lb-item:nth-child(4) { background: rgba(205,127,50,0.15); }
+  .lb-item .medal { font-size: 22px; margin-right: 10px; }
+  .lb-item .ms { font-weight: 700; color: #ffd700; }
+
+  /* 倒计时大字 */
+  .big-text { font-size: 120px; font-weight: 900; color: #fff; text-shadow: 0 0 40px rgba(255,255,255,0.4); }
+  .shake { animation: shake 0.5s; }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-10px); }
+    75% { transform: translateX(10px); }
+  }
+  .pulse { animation: pulse 0.6s infinite alternate; }
+  @keyframes pulse {
+    from { transform: scale(1); }
+    to { transform: scale(1.05); }
+  }
+
+  .hidden { display: none; }
+</style>
+</head>
+<body class="state-wait" id="body">
+
+<!-- 等待页 -->
+<div class="card" id="page-wait">
+  <div class="title">⚡ 反应力测试</div>
+  <div class="subtitle">测测你的反应速度有多快！</div>
+  <button class="btn" onclick="startGame()">开始挑战</button>
+  <div class="hint">点击按钮 或 按空格键开始</div>
+  <div id="lb-wait"></div>
+</div>
+
+<!-- 红灯等待 -->
+<div class="card hidden" id="page-red">
+  <div class="big-text">⏳</div>
+  <div class="title">等一等...</div>
+  <div class="subtitle">等屏幕变绿再按！别心急！</div>
+</div>
+
+<!-- 绿灯GO -->
+<div class="card hidden pulse" id="page-green">
+  <div class="big-text">👆</div>
+  <div class="title" style="color:#fff">快！点击屏幕！</div>
+</div>
+
+<!-- 太早了 -->
+<div class="card hidden shake" id="page-early">
+  <div class="big-text">😅</div>
+  <div class="title" style="color:#c0392b">太早了！</div>
+  <div class="subtitle" style="color:#c0392b">还没变绿就按了！</div>
+  <button class="btn" style="margin-top:20px" onclick="reset()">再来一次</button>
+</div>
+
+<!-- 结果页 -->
+<div class="card hidden" id="page-result">
+  <div class="time-display" id="result-ms">0</div>
+  <div style="font-size:20px;color:rgba(255,255,255,0.7)">毫秒</div>
+  <div class="grade" id="result-grade"></div>
+  <button class="btn" onclick="reset()">下一位挑战者</button>
+  <div id="lb-result"></div>
+</div>
+
+<script>
+const pages = ['page-wait','page-red','page-green','page-early','page-result'];
+const body = document.getElementById('body');
+let state = 'wait', greenTime = 0, timer = null, playerCount = 0;
+const leaderboard = [];
+
+function showPage(id, bodyClass) {
+  pages.forEach(p => document.getElementById(p).classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+  body.className = 'state-' + bodyClass;
+}
+
+function renderLB(containerId) {
+  const el = document.getElementById(containerId);
+  if (!leaderboard.length) { el.innerHTML = ''; return; }
+  const sorted = [...leaderboard].sort((a,b) => a.ms - b.ms).slice(0, 5);
+  const medals = ['🥇','🥈','🥉','④','⑤'];
+  el.innerHTML = `<div class="leaderboard"><div class="lb-title">🏆 排行榜</div>
+    ${sorted.map((item, i) => `<div class="lb-item"><span><span class="medal">${medals[i]}</span>${item.name}</span><span class="ms">${item.ms}毫秒</span></div>`).join('')}
+  </div>`;
+}
+
+function startGame() {
+  state = 'red';
+  showPage('page-red', 'red');
+  const delay = 2000 + Math.random() * 3000;
+  timer = setTimeout(() => {
+    state = 'green';
+    greenTime = performance.now();
+    showPage('page-green', 'green');
+  }, delay);
+}
+
+function reset() {
+  state = 'wait';
+  showPage('page-wait', 'wait');
+  renderLB('lb-wait');
+}
+
+function handleClick() {
+  if (state === 'red') {
+    clearTimeout(timer);
+    state = 'early';
+    showPage('page-early', 'early');
+  } else if (state === 'green') {
+    const ms = Math.round(performance.now() - greenTime);
+    playerCount++;
+    leaderboard.push({ name: `玩家${playerCount}`, ms });
+    state = 'result';
+    showPage('page-result', 'result');
+    document.getElementById('result-ms').textContent = ms;
+    const gradeEl = document.getElementById('result-grade');
+    if (ms < 200) { gradeEl.textContent = '⚡ 超神！'; gradeEl.style.color = '#ff6b6b'; }
+    else if (ms < 300) { gradeEl.textContent = '🔥 很快！'; gradeEl.style.color = '#ffd700'; }
+    else if (ms < 500) { gradeEl.textContent = '👍 还不错~'; gradeEl.style.color = '#74b9ff'; }
+    else { gradeEl.textContent = '🐢 再练练~'; gradeEl.style.color = '#a0a0a0'; }
+    renderLB('lb-result');
+  }
+}
+
+document.addEventListener('click', (e) => {
+  if (e.target.tagName === 'BUTTON') return;
+  handleClick();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (state === 'wait') startGame();
+    else if (state === 'early' || state === 'result') reset();
+    else handleClick();
+  }
+});
+</script>
+</body>
+</html>

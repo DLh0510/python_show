@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎰 幸运大转盘</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Noto Sans SC', -apple-system, sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    overflow: hidden; user-select: none;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700;900&display=swap');
+
+  .header {
+    font-size: 38px; font-weight: 900; color: #ffd700;
+    text-shadow: 0 2px 15px rgba(255,215,0,0.4);
+    margin-bottom: 25px; letter-spacing: 4px;
+  }
+
+  .wheel-container {
+    position: relative; width: 500px; height: 500px;
+  }
+
+  /* 外圈灯泡 */
+  .lights {
+    position: absolute; width: 100%; height: 100%;
+    top: 0; left: 0; pointer-events: none;
+  }
+  .light-dot {
+    position: absolute; width: 10px; height: 10px; border-radius: 50%;
+    box-shadow: 0 0 6px currentColor;
+    transition: background 0.3s;
+  }
+
+  canvas { border-radius: 50%; box-shadow: 0 0 60px rgba(255,215,0,0.2), 0 0 120px rgba(102,126,234,0.1); }
+
+  /* 指针 */
+  .pointer {
+    position: absolute; top: -18px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 22px solid transparent; border-right: 22px solid transparent;
+    border-top: 45px solid #ff4757;
+    filter: drop-shadow(0 4px 8px rgba(255,71,87,0.5));
+    z-index: 10;
+  }
+  .pointer::after {
+    content: ''; position: absolute; top: -48px; left: -8px;
+    width: 16px; height: 16px; background: #ff6b81;
+    border-radius: 50%; border: 2px solid #fff;
+  }
+
+  /* 中心按钮 */
+  .center-btn {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 80px; height: 80px; border-radius: 50%;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    border: 4px solid rgba(255,255,255,0.3);
+    color: #fff; font-size: 20px; font-weight: 900;
+    cursor: pointer; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 20px rgba(102,126,234,0.5);
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .center-btn:hover { transform: translate(-50%, -50%) scale(1.1); box-shadow: 0 6px 30px rgba(102,126,234,0.7); }
+  .center-btn:active { transform: translate(-50%, -50%) scale(0.95); }
+  .center-btn.disabled { opacity: 0.5; pointer-events: none; }
+
+  /* 结果弹窗 */
+  .result-overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.6); backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+  }
+  .result-overlay.show { display: flex; }
+  .result-card {
+    background: rgba(255,255,255,0.1); backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 24px; padding: 40px 60px; text-align: center;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  @keyframes popIn { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .result-label { font-size: 24px; color: rgba(255,255,255,0.8); margin-bottom: 10px; }
+  .result-prize { font-size: 48px; font-weight: 900; color: #ffd700; margin: 15px 0; text-shadow: 0 0 20px rgba(255,215,0,0.4); }
+  .result-btn {
+    padding: 12px 40px; border-radius: 50px;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff; font-size: 18px; font-weight: 700; border: none; cursor: pointer;
+    margin-top: 15px; box-shadow: 0 4px 15px rgba(102,126,234,0.4);
+    transition: transform 0.2s;
+  }
+  .result-btn:hover { transform: translateY(-2px); }
+
+  .hint { color: rgba(255,255,255,0.4); font-size: 14px; margin-top: 20px; }
+
+  /* 彩带 */
+  .confetti { position: fixed; pointer-events: none; z-index: 200; }
+  .confetti-piece {
+    position: absolute; width: 10px; height: 20px; border-radius: 2px;
+    animation: confettiFall linear forwards;
+  }
+  @keyframes confettiFall {
+    0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">🎰 幸运大转盘 🎰</div>
+
+<div class="wheel-container" id="wheelContainer">
+  <div class="lights" id="lights"></div>
+  <canvas id="wheel" width="500" height="500"></canvas>
+  <div class="pointer"></div>
+  <div class="center-btn" id="spinBtn" onclick="spin()">抽奖</div>
+</div>
+
+<div class="hint">点击中间按钮 或 按空格键 转动转盘</div>
+
+<!-- 结果弹窗 -->
+<div class="result-overlay" id="resultOverlay">
+  <div class="result-card">
+    <div class="result-label">🎉 恭喜你获得 🎉</div>
+    <div class="result-prize" id="resultPrize"></div>
+    <button class="result-btn" onclick="closeResult()">再来一次</button>
+  </div>
+</div>
+
+<div class="confetti" id="confetti"></div>
+
+<script>
+const PRIZES = [
+  { text: '🍬 糖果',     color: '#e74c3c' },
+  { text: '📒 笔记本',   color: '#2ecc71' },
+  { text: '⭐ 贴纸',     color: '#3498db' },
+  { text: '🔑 钥匙扣',   color: '#f1c40f' },
+  { text: '🎯 再来一次',  color: '#9b59b6' },
+  { text: '🖊 签字笔',   color: '#e67e22' },
+  { text: '🏅 徽章',     color: '#1abc9c' },
+  { text: '🎁 神秘礼物',  color: '#c0392b' },
+];
+
+const N = PRIZES.length;
+const canvas = document.getElementById('wheel');
+const ctx = canvas.getContext('2d');
+const cx = 250, cy = 250, radius = 240;
+let currentAngle = 0, spinning = false;
+
+// 画灯泡
+const lightsEl = document.getElementById('lights');
+for (let i = 0; i < 32; i++) {
+  const a = (i / 32) * Math.PI * 2 - Math.PI / 2;
+  const dot = document.createElement('div');
+  dot.className = 'light-dot';
+  dot.style.left = (250 + 245 * Math.cos(a) - 5) + 'px';
+  dot.style.top = (250 + 245 * Math.sin(a) - 5) + 'px';
+  dot.dataset.index = i;
+  lightsEl.appendChild(dot);
+}
+
+function animateLights() {
+  const dots = lightsEl.querySelectorAll('.light-dot');
+  const t = Date.now();
+  dots.forEach(d => {
+    const i = parseInt(d.dataset.index);
+    const on = (Math.floor(t / 200) + i) % 3 === 0;
+    d.style.background = on ? '#ffd700' : '#444';
+    d.style.color = on ? '#ffd700' : '#444';
+  });
+  requestAnimationFrame(animateLights);
+}
+animateLights();
+
+function drawWheel(angle) {
+  ctx.clearRect(0, 0, 500, 500);
+  const sliceAngle = (2 * Math.PI) / N;
+
+  for (let i = 0; i < N; i++) {
+    const startA = i * sliceAngle + angle;
+    // 扇形
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, radius, startA, startA + sliceAngle);
+    ctx.closePath();
+    // 渐变填充
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+    const c = PRIZES[i].color;
+    grad.addColorStop(0, '#2d2d44');
+    grad.addColorStop(0.3, c);
+    grad.addColorStop(1, c);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    // 边线
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 文字
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(startA + sliceAngle / 2);
+    ctx.fillStyle = '#fff';
+    ctx.font = '700 16px "Noto Sans SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 4;
+    ctx.fillText(PRIZES[i].text, radius * 0.62, 6);
+    ctx.restore();
+  }
+
+  // 外圈
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 2, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,215,0,0.3)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+}
+
+drawWheel(0);
+
+function spin() {
+  if (spinning) return;
+  spinning = true;
+  document.getElementById('spinBtn').classList.add('disabled');
+
+  const totalRotation = 360 * (5 + Math.random() * 3) + Math.random() * 360;
+  const duration = 4000 + Math.random() * 1000;
+  const startAngle = currentAngle;
+  const startTime = performance.now();
+
+  function easeOut(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function animate(now) {
+    const elapsed = now - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    const eased = easeOut(progress);
+    const angleDeg = startAngle + totalRotation * eased;
+    const angleRad = (angleDeg * Math.PI) / 180;
+    drawWheel(-angleRad);
+
+    if (progress < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      currentAngle = angleDeg % 360;
+      spinning = false;
+      document.getElementById('spinBtn').classList.remove('disabled');
+      // 计算中奖
+      const normalized = ((360 - currentAngle % 360) + 90) % 360;
+      const idx = Math.floor(normalized / (360 / N)) % N;
+      showResult(PRIZES[idx].text);
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+function showResult(prize) {
+  document.getElementById('resultPrize').textContent = prize;
+  document.getElementById('resultOverlay').classList.add('show');
+  launchConfetti();
+}
+
+function closeResult() {
+  document.getElementById('resultOverlay').classList.remove('show');
+}
+
+function launchConfetti() {
+  const container = document.getElementById('confetti');
+  container.innerHTML = '';
+  const colors = ['#ff6b6b','#ffd700','#48dbfb','#ff9ff3','#54a0ff','#5f27cd','#01a3a4','#f368e0'];
+  for (let i = 0; i < 60; i++) {
+    const piece = document.createElement('div');
+    piece.className = 'confetti-piece';
+    piece.style.left = Math.random() * 100 + 'vw';
+    piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+    piece.style.animationDuration = (2 + Math.random() * 2) + 's';
+    piece.style.animationDelay = Math.random() * 0.5 + 's';
+    container.appendChild(piece);
+  }
+  setTimeout(() => container.innerHTML = '', 5000);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    const overlay = document.getElementById('resultOverlay');
+    if (overlay.classList.contains('show')) closeResult();
+    else spin();
+  }
+});
+</script>
+</body>
+</html>

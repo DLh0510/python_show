@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌟 颜值打分器</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700;900&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Noto Sans SC', sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    overflow: hidden; user-select: none;
+  }
+  .header {
+    font-size: 36px; font-weight: 900; color: #ffd700;
+    text-shadow: 0 2px 15px rgba(255,215,0,0.4);
+    margin-bottom: 20px; letter-spacing: 3px;
+  }
+  .camera-wrap {
+    position: relative; border-radius: 20px; overflow: hidden;
+    box-shadow: 0 0 60px rgba(102,126,234,0.3), 0 8px 32px rgba(0,0,0,0.4);
+    border: 3px solid rgba(255,255,255,0.15);
+  }
+  video, canvas { display: block; border-radius: 17px; }
+  #canvas { display: none; }
+
+  /* 人脸扫描框 */
+  .scan-frame {
+    position: absolute; border: 2px solid rgba(0,255,200,0.6);
+    border-radius: 12px; pointer-events: none; display: none;
+    box-shadow: 0 0 20px rgba(0,255,200,0.2);
+  }
+  .scan-frame .corner {
+    position: absolute; width: 20px; height: 20px;
+    border-color: #00ffc8; border-style: solid; border-width: 0;
+  }
+  .corner.tl { top: -2px; left: -2px; border-top-width: 3px; border-left-width: 3px; border-radius: 6px 0 0 0; }
+  .corner.tr { top: -2px; right: -2px; border-top-width: 3px; border-right-width: 3px; border-radius: 0 6px 0 0; }
+  .corner.bl { bottom: -2px; left: -2px; border-bottom-width: 3px; border-left-width: 3px; border-radius: 0 0 0 6px; }
+  .corner.br { bottom: -2px; right: -2px; border-bottom-width: 3px; border-right-width: 3px; border-radius: 0 0 6px 0; }
+
+  /* 扫描线动画 */
+  .scan-line {
+    position: absolute; left: 0; width: 100%; height: 2px;
+    background: linear-gradient(90deg, transparent, #00ffc8, transparent);
+    display: none; animation: scanMove 1.5s ease-in-out infinite;
+  }
+  @keyframes scanMove { 0%,100% { top: 10%; } 50% { top: 85%; } }
+
+  .btn {
+    margin-top: 20px; padding: 14px 50px; border-radius: 50px;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff; font-size: 22px; font-weight: 700; border: none; cursor: pointer;
+    box-shadow: 0 4px 15px rgba(102,126,234,0.4);
+    transition: transform 0.2s, box-shadow 0.2s;
+    letter-spacing: 2px;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(102,126,234,0.6); }
+  .btn:active { transform: translateY(0); }
+  .btn:disabled { opacity: 0.5; pointer-events: none; }
+  .hint { color: rgba(255,255,255,0.4); font-size: 14px; margin-top: 12px; }
+
+  /* 倒计时遮罩 */
+  .countdown-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5); backdrop-filter: blur(3px);
+    display: none; align-items: center; justify-content: center;
+    border-radius: 17px; z-index: 10;
+  }
+  .countdown-overlay.show { display: flex; }
+  .countdown-num {
+    font-size: 140px; font-weight: 900; color: #fff;
+    text-shadow: 0 0 40px rgba(0,255,200,0.5);
+    animation: countPop 0.5s ease-out;
+  }
+  @keyframes countPop { from { transform: scale(2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  /* 闪光 */
+  .flash-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: #fff; border-radius: 17px; opacity: 0; pointer-events: none;
+    z-index: 20; transition: opacity 0.15s;
+  }
+  .flash-overlay.show { opacity: 0.8; }
+
+  /* 结果弹窗 */
+  .result-overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.6); backdrop-filter: blur(10px);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+  }
+  .result-overlay.show { display: flex; }
+  .result-card {
+    background: rgba(255,255,255,0.1); backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 28px; padding: 40px 50px; text-align: center;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.4);
+    animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    min-width: 350px;
+  }
+  @keyframes popIn { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  .result-photo { width: 180px; height: 180px; border-radius: 50%; object-fit: cover;
+    border: 4px solid rgba(255,215,0,0.5); margin-bottom: 20px;
+    box-shadow: 0 0 30px rgba(255,215,0,0.2); }
+
+  .score-display { font-size: 80px; font-weight: 900; margin: 10px 0; }
+  .score-label { font-size: 20px; color: rgba(255,255,255,0.6); }
+  .comment { font-size: 28px; font-weight: 700; margin: 15px 0; }
+
+  /* 分数条 */
+  .score-bar-wrap {
+    width: 100%; height: 12px; background: rgba(255,255,255,0.1);
+    border-radius: 6px; margin: 15px 0; overflow: hidden;
+  }
+  .score-bar {
+    height: 100%; border-radius: 6px; width: 0;
+    transition: width 1.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  }
+
+  .result-btn {
+    padding: 12px 40px; border-radius: 50px;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff; font-size: 18px; font-weight: 700; border: none; cursor: pointer;
+    margin-top: 20px; box-shadow: 0 4px 15px rgba(102,126,234,0.4);
+    transition: transform 0.2s;
+  }
+  .result-btn:hover { transform: translateY(-2px); }
+
+  /* 星星粒子 */
+  .stars { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 200; }
+  .star {
+    position: absolute; font-size: 24px;
+    animation: starFall linear forwards;
+  }
+  @keyframes starFall {
+    0% { transform: translateY(-20px) rotate(0deg) scale(1); opacity: 1; }
+    100% { transform: translateY(100vh) rotate(360deg) scale(0); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">🌟 AI颜值打分器 🌟</div>
+
+<div class="camera-wrap" id="cameraWrap">
+  <video id="video" width="640" height="480" autoplay playsinline></video>
+  <canvas id="canvas" width="640" height="480"></canvas>
+  <div class="scan-frame" id="scanFrame">
+    <div class="corner tl"></div><div class="corner tr"></div>
+    <div class="corner bl"></div><div class="corner br"></div>
+  </div>
+  <div class="scan-line" id="scanLine"></div>
+  <div class="countdown-overlay" id="countdownOverlay">
+    <div class="countdown-num" id="countdownNum">3</div>
+  </div>
+  <div class="flash-overlay" id="flashOverlay"></div>
+</div>
+
+<button class="btn" id="snapBtn" onclick="startSnap()">📸 拍照打分</button>
+<div class="hint">点击按钮 或 按空格键拍照</div>
+
+<!-- 结果弹窗 -->
+<div class="result-overlay" id="resultOverlay">
+  <div class="result-card">
+    <img class="result-photo" id="resultPhoto" src="">
+    <div class="score-label">你的颜值评分</div>
+    <div class="score-display" id="scoreDisplay">0</div>
+    <div class="score-bar-wrap"><div class="score-bar" id="scoreBar"></div></div>
+    <div class="comment" id="commentText"></div>
+    <button class="result-btn" onclick="closeResult()">再来一次</button>
+  </div>
+</div>
+
+<div class="stars" id="stars"></div>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const scanFrame = document.getElementById('scanFrame');
+const scanLine = document.getElementById('scanLine');
+
+// 启动摄像头
+navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } })
+  .then(stream => { video.srcObject = stream; })
+  .catch(() => alert('无法访问摄像头，请允许摄像头权限！'));
+
+// 人脸检测（用简单的肤色检测模拟，展示够用）
+let faceDetected = false;
+let faceRect = { x: 0, y: 0, w: 0, h: 0 };
+
+function detectFace() {
+  ctx.drawImage(video, 0, 0, 640, 480);
+  const imageData = ctx.getImageData(0, 0, 640, 480);
+  const data = imageData.data;
+
+  // 简单肤色检测找人脸区域
+  let minX = 640, minY = 480, maxX = 0, maxY = 0, skinCount = 0;
+  for (let y = 0; y < 480; y += 4) {
+    for (let x = 0; x < 640; x += 4) {
+      const i = (y * 640 + x) * 4;
+      const r = data[i], g = data[i+1], b = data[i+2];
+      if (r > 95 && g > 40 && b > 20 && r > g && r > b &&
+          Math.abs(r - g) > 15 && r - b > 15 && r - g < 100) {
+        skinCount++;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (skinCount > 300 && (maxX - minX) > 60 && (maxY - minY) > 60) {
+    // 镜像翻转x坐标
+    const fx = 640 - maxX, fw = maxX - minX;
+    faceRect = { x: fx - 20, y: minY - 20, w: fw + 40, h: (maxY - minY) + 40 };
+    faceDetected = true;
+    scanFrame.style.display = 'block';
+    scanFrame.style.left = faceRect.x + 'px';
+    scanFrame.style.top = faceRect.y + 'px';
+    scanFrame.style.width = faceRect.w + 'px';
+    scanFrame.style.height = faceRect.h + 'px';
+    scanLine.style.display = 'block';
+  } else {
+    faceDetected = false;
+    scanFrame.style.display = 'none';
+    scanLine.style.display = 'none';
+  }
+  requestAnimationFrame(detectFace);
+}
+video.addEventListener('playing', () => { canvas.style.display = 'none'; detectFace(); });
+
+// 评语
+const comments = [
+  { min: 95, texts: ['天选之子！✨', '颜值逆天！🔥', '老天爷赏饭吃！'], color: '#ff6b6b', barColor: '#ff4757' },
+  { min: 85, texts: ['帅到犯规！😎', '明星脸！⭐', '颜值爆表！'], color: '#ffd700', barColor: '#ffa502' },
+  { min: 75, texts: ['很不错哦~😊', '有明星潜质！', '这颜值可以出道！'], color: '#7bed9f', barColor: '#2ed573' },
+  { min: 0,  texts: ['越看越好看！👍', '耐看型选手！', '气质满分！'], color: '#70a1ff', barColor: '#1e90ff' },
+];
+
+function getComment(score) {
+  for (const c of comments) {
+    if (score >= c.min) {
+      return { text: c.texts[Math.floor(Math.random() * c.texts.length)], color: c.color, barColor: c.barColor };
+    }
+  }
+}
+
+let snapping = false;
+
+function startSnap() {
+  if (snapping) return;
+  snapping = true;
+  document.getElementById('snapBtn').disabled = true;
+
+  const overlay = document.getElementById('countdownOverlay');
+  const numEl = document.getElementById('countdownNum');
+  overlay.classList.add('show');
+
+  let count = 3;
+  numEl.textContent = count;
+
+  const timer = setInterval(() => {
+    count--;
+    if (count > 0) {
+      numEl.textContent = count;
+      numEl.style.animation = 'none';
+      void numEl.offsetWidth;
+      numEl.style.animation = 'countPop 0.5s ease-out';
+    } else {
+      clearInterval(timer);
+      overlay.classList.remove('show');
+      doSnap();
+    }
+  }, 1000);
+}
+
+function doSnap() {
+  // 闪光
+  const flash = document.getElementById('flashOverlay');
+  flash.classList.add('show');
+  setTimeout(() => flash.classList.remove('show'), 300);
+
+  // 截图
+  ctx.save();
+  ctx.translate(640, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, 0, 0, 640, 480);
+  ctx.restore();
+  const photoUrl = canvas.toDataURL('image/png');
+
+  // 打分
+  const score = 75 + Math.floor(Math.random() * 25);
+  const { text, color, barColor } = getComment(score);
+
+  setTimeout(() => {
+    document.getElementById('resultPhoto').src = photoUrl;
+    document.getElementById('commentText').textContent = text;
+    document.getElementById('commentText').style.color = color;
+    document.getElementById('scoreDisplay').style.color = color;
+    document.getElementById('resultOverlay').classList.add('show');
+
+    // 分数动画
+    const scoreEl = document.getElementById('scoreDisplay');
+    const bar = document.getElementById('scoreBar');
+    bar.style.width = '0';
+    bar.style.background = `linear-gradient(90deg, ${barColor}, ${color})`;
+    scoreEl.textContent = '0';
+
+    let current = 0;
+    const step = Math.ceil(score / 30);
+    const scoreTimer = setInterval(() => {
+      current += step;
+      if (current >= score) { current = score; clearInterval(scoreTimer); }
+      scoreEl.textContent = current;
+    }, 30);
+
+    setTimeout(() => { bar.style.width = score + '%'; }, 100);
+    launchStars();
+  }, 400);
+}
+
+function closeResult() {
+  document.getElementById('resultOverlay').classList.remove('show');
+  snapping = false;
+  document.getElementById('snapBtn').disabled = false;
+}
+
+function launchStars() {
+  const container = document.getElementById('stars');
+  container.innerHTML = '';
+  const emojis = ['⭐','✨','🌟','💫','🎉','🎊','💖','🔥'];
+  for (let i = 0; i < 40; i++) {
+    const s = document.createElement('div');
+    s.className = 'star';
+    s.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    s.style.left = Math.random() * 100 + 'vw';
+    s.style.fontSize = (16 + Math.random() * 20) + 'px';
+    s.style.animationDuration = (2 + Math.random() * 2) + 's';
+    s.style.animationDelay = Math.random() * 0.8 + 's';
+    container.appendChild(s);
+  }
+  setTimeout(() => container.innerHTML = '', 5000);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (document.getElementById('resultOverlay').classList.contains('show')) closeResult();
+    else startSnap();
+  }
+});
+</script>
+</body>
+</html>
